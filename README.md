@@ -8,7 +8,7 @@ A small working MVP for tailoring a resume to a job description with FastAPI, Ne
 - Parse resume text
 - Paste a job description
 - Generate a truthful tailored resume
-- Generate a recruiter email and LinkedIn message
+- Generate an applicant email and LinkedIn message
 - Export the tailored resume as an ATS-friendly PDF
 
 ## Project Structure
@@ -90,6 +90,8 @@ The frontend runs at `http://localhost:3000`.
 - `POST /upload-resume`
 - `POST /generate`
 - `POST /generate-message`
+- `POST /generate-email`
+- `POST /generate-linkedin`
 - `POST /export-pdf`
 
 ## Notes

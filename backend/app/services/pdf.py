@@ -14,6 +14,53 @@ from weasyprint import HTML
 
 
 DEFAULT_ACCENT_COLOR = "#b91c1c"
+TYPOGRAPHY_PRESETS = {
+    "roomy": {
+        "body_font": 9.35,
+        "line_height": 1.28,
+        "headline_font": 16.0,
+        "contact_font": 9.0,
+        "contact_icon_font": 8.5,
+        "heading_font": 9.7,
+        "skill_font": 8.8,
+        "page_margin_y": 0.46,
+        "page_margin_x": 0.52,
+        "heading_margin_top": 9,
+        "paragraph_margin": 4.4,
+        "list_margin": 4.2,
+        "li_margin": 2.2,
+    },
+    "standard": {
+        "body_font": 9.1,
+        "line_height": 1.24,
+        "headline_font": 15.5,
+        "contact_font": 8.8,
+        "contact_icon_font": 8.4,
+        "heading_font": 9.5,
+        "skill_font": 8.6,
+        "page_margin_y": 0.42,
+        "page_margin_x": 0.5,
+        "heading_margin_top": 8,
+        "paragraph_margin": 4,
+        "list_margin": 4,
+        "li_margin": 2,
+    },
+    "compact": {
+        "body_font": 8.72,
+        "line_height": 1.18,
+        "headline_font": 14.8,
+        "contact_font": 8.45,
+        "contact_icon_font": 8.15,
+        "heading_font": 9.05,
+        "skill_font": 8.25,
+        "page_margin_y": 0.36,
+        "page_margin_x": 0.46,
+        "heading_margin_top": 6,
+        "paragraph_margin": 3,
+        "list_margin": 3,
+        "li_margin": 1.4,
+    },
+}
 
 SECTION_HEADINGS = {
     "SUMMARY",
@@ -82,6 +129,37 @@ def sanitize_accent_color(color: str) -> str:
     return color if HEX_COLOR_PATTERN.match(color) else DEFAULT_ACCENT_COLOR
 
 
+def clamp_typography_scale(scale: int) -> int:
+    return max(-2, min(3, scale))
+
+
+def scale_preset(preset: dict[str, float], typography_scale: int) -> dict[str, float]:
+    typography_scale = clamp_typography_scale(typography_scale)
+    font_multiplier = 1 + (typography_scale * 0.055)
+    line_height_delta = typography_scale * 0.035
+    scaled = preset.copy()
+    for key in (
+        "body_font",
+        "headline_font",
+        "contact_font",
+        "contact_icon_font",
+        "heading_font",
+        "skill_font",
+    ):
+        scaled[key] = round(preset[key] * font_multiplier, 3)
+    scaled["line_height"] = round(preset["line_height"] + line_height_delta, 3)
+    scaled["heading_margin_top"] = round(max(3, preset["heading_margin_top"] + typography_scale * 1.7), 3)
+    scaled["paragraph_margin"] = round(max(1.5, preset["paragraph_margin"] + typography_scale * 0.75), 3)
+    scaled["list_margin"] = round(max(1.5, preset["list_margin"] + typography_scale * 0.7), 3)
+    scaled["li_margin"] = round(max(0.8, preset["li_margin"] + typography_scale * 0.45), 3)
+    scaled["contact_margin_bottom"] = round(max(4, 8 + typography_scale * 1.1), 3)
+    scaled["meta_margin_top"] = round(max(3, 5 + typography_scale * 0.9), 3)
+    scaled["meta_margin_bottom"] = round(max(1, 2 + typography_scale * 0.45), 3)
+    scaled["skills_margin_bottom"] = round(max(3, 5 + typography_scale * 0.7), 3)
+    scaled["skill_margin_bottom"] = round(max(3, 5 + typography_scale * 0.45), 3)
+    return scaled
+
+
 def is_contact_line(line: str) -> bool:
     phone = PHONE_PATTERN.search(line)
     has_phone = bool(phone and len(re.sub(r"\D", "", phone.group(0))) >= 10)
@@ -141,8 +219,34 @@ def split_meta_line(line: str, in_education: bool) -> tuple[str, str] | None:
     return None
 
 
-def resume_to_html(tailored_resume: str, accent_color: str = DEFAULT_ACCENT_COLOR) -> str:
+def choose_typography_preset(tailored_resume: str) -> str:
+    cleaned_lines = [
+        clean_markdown_line(line.strip())
+        for line in tailored_resume.splitlines()
+        if clean_markdown_line(line.strip()) and not DIVIDER_PATTERN.match(line.strip())
+    ]
+    char_count = sum(len(line) for line in cleaned_lines)
+    bullet_count = sum(1 for line in cleaned_lines if line.startswith(("-", "•", "*")))
+    volume_score = char_count + (len(cleaned_lines) * 24) + (bullet_count * 28)
+
+    if volume_score < 2700:
+        return "roomy"
+    if volume_score > 4700 or len(cleaned_lines) > 62:
+        return "compact"
+    return "standard"
+
+
+def resume_to_html(
+    tailored_resume: str,
+    accent_color: str = DEFAULT_ACCENT_COLOR,
+    typography: str | None = None,
+    typography_scale: int = 0,
+) -> str:
     accent_color = sanitize_accent_color(accent_color)
+    preset = scale_preset(
+        TYPOGRAPHY_PRESETS[typography or choose_typography_preset(tailored_resume)],
+        typography_scale,
+    )
     parts = []
     in_list = False
     in_skills = False
@@ -217,16 +321,16 @@ def resume_to_html(tailored_resume: str, accent_color: str = DEFAULT_ACCENT_COLO
   <head>
     <meta charset="utf-8">
     <style>
-      @page {{ size: A4; margin: 0.42in 0.5in; }}
+      @page {{ size: A4; margin: {preset["page_margin_y"]}in {preset["page_margin_x"]}in; }}
       body {{
         color: #1f2937;
         font-family: Arial, Helvetica, sans-serif;
-        font-size: 9.1pt;
-        line-height: 1.24;
+        font-size: {preset["body_font"]}pt;
+        line-height: {preset["line_height"]};
       }}
       .headline {{
         color: #0f172a;
-        font-size: 15.5pt;
+        font-size: {preset["headline_font"]}pt;
         font-weight: 700;
         letter-spacing: 0;
         margin: 0 0 2px;
@@ -236,29 +340,29 @@ def resume_to_html(tailored_resume: str, accent_color: str = DEFAULT_ACCENT_COLO
         color: #334155;
         display: flex;
         flex-wrap: wrap;
-        font-size: 8.8pt;
+        font-size: {preset["contact_font"]}pt;
         font-weight: 700;
         gap: 3px 12px;
         justify-content: center;
-        margin: 0 0 8px;
+        margin: 0 0 {preset["contact_margin_bottom"]}px;
         text-align: center;
       }}
       .contact-icon {{
         color: {accent_color};
-        font-size: 8.4pt;
+        font-size: {preset["contact_icon_font"]}pt;
         margin-right: 3px;
       }}
       h2 {{
         border-bottom: 1px solid #94a3b8;
         color: {accent_color};
-        font-size: 9.5pt;
+        font-size: {preset["heading_font"]}pt;
         font-weight: 700;
         letter-spacing: 0.5px;
-        margin: 8px 0 4px;
+        margin: {preset["heading_margin_top"]}px 0 {preset["paragraph_margin"]}px;
         padding-bottom: 2px;
       }}
       p {{
-        margin: 0 0 4px;
+        margin: 0 0 {preset["paragraph_margin"]}px;
       }}
       .meta-row {{
         align-items: baseline;
@@ -266,7 +370,7 @@ def resume_to_html(tailored_resume: str, accent_color: str = DEFAULT_ACCENT_COLO
         display: flex;
         gap: 12px;
         justify-content: space-between;
-        margin: 5px 0 2px;
+        margin: {preset["meta_margin_top"]}px 0 {preset["meta_margin_bottom"]}px;
         width: 100%;
       }}
       .meta-row strong {{
@@ -283,18 +387,16 @@ def resume_to_html(tailored_resume: str, accent_color: str = DEFAULT_ACCENT_COLO
         font-weight: 400;
       }}
       ul {{
-        margin: 0 0 4px 14px;
+        margin: 0 0 {preset["list_margin"]}px 14px;
         padding: 0;
       }}
       li {{
-        margin: 0 0 2px;
+        margin: 0 0 {preset["li_margin"]}px;
         padding-left: 2px;
       }}
       .skills {{
-        display: flex;
-        flex-wrap: wrap;
-        gap: 5px 9px;
-        margin: 0 0 5px;
+        display: block;
+        margin: 0 0 {preset["skills_margin_bottom"]}px;
       }}
       .skills span {{
         background: #eef2f7;
@@ -302,7 +404,8 @@ def resume_to_html(tailored_resume: str, accent_color: str = DEFAULT_ACCENT_COLO
         border-radius: 4px;
         color: #1e293b;
         display: inline-block;
-        font-size: 8.6pt;
+        font-size: {preset["skill_font"]}pt;
+        margin: 0 9px {preset["skill_margin_bottom"]}px 0;
         padding: 1px 6px;
       }}
     </style>
@@ -312,6 +415,16 @@ def resume_to_html(tailored_resume: str, accent_color: str = DEFAULT_ACCENT_COLO
 """.strip()
 
 
-def build_resume_pdf(tailored_resume: str, accent_color: str = DEFAULT_ACCENT_COLOR) -> bytes:
-    html = resume_to_html(tailored_resume, accent_color)
-    return HTML(string=html).write_pdf()
+def build_resume_pdf(
+    tailored_resume: str,
+    accent_color: str = DEFAULT_ACCENT_COLOR,
+    typography_scale: int = 0,
+) -> bytes:
+    typography_scale = clamp_typography_scale(typography_scale)
+    typography = choose_typography_preset(tailored_resume)
+    html = resume_to_html(tailored_resume, accent_color, typography, typography_scale)
+    document = HTML(string=html).render()
+    if typography_scale == 0 and len(document.pages) > 1 and typography != "compact":
+        html = resume_to_html(tailored_resume, accent_color, "compact", typography_scale)
+        document = HTML(string=html).render()
+    return document.write_pdf()

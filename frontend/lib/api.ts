@@ -11,8 +11,11 @@ export type GenerateResponse = {
   tailored_resume: string;
 };
 
-export type MessageResponse = {
+export type EmailResponse = {
   recruiter_email: string;
+};
+
+export type LinkedinResponse = {
   linkedin_message: string;
 };
 
@@ -34,11 +37,22 @@ export async function generateResume(
   return response.data;
 }
 
-export async function generateMessages(
+export async function generateEmail(
   tailoredResume: string,
   jobDescription: string,
-): Promise<MessageResponse> {
-  const response = await api.post<MessageResponse>("/generate-message", {
+): Promise<EmailResponse> {
+  const response = await api.post<EmailResponse>("/generate-email", {
+    tailored_resume: tailoredResume,
+    job_description: jobDescription,
+  });
+  return response.data;
+}
+
+export async function generateLinkedin(
+  tailoredResume: string,
+  jobDescription: string,
+): Promise<LinkedinResponse> {
+  const response = await api.post<LinkedinResponse>("/generate-linkedin", {
     tailored_resume: tailoredResume,
     job_description: jobDescription,
   });
@@ -48,10 +62,15 @@ export async function generateMessages(
 export async function exportPdf(
   tailoredResume: string,
   accentColor = "#b91c1c",
+  typographyScale = 0,
 ): Promise<Blob> {
   const response = await api.post(
     "/export-pdf",
-    { tailored_resume: tailoredResume, accent_color: accentColor },
+    {
+      tailored_resume: tailoredResume,
+      accent_color: accentColor,
+      typography_scale: typographyScale,
+    },
     { responseType: "blob" },
   );
   return response.data;

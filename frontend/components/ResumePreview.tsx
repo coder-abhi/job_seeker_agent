@@ -1,9 +1,12 @@
 "use client";
 
+import { useState } from "react";
+
 type ResumePreviewProps = {
   tailoredResume: string;
   recruiterEmail: string;
   linkedinMessage: string;
+  typographyScale: number;
 };
 
 const SECTION_HEADINGS = new Set([
@@ -34,7 +37,18 @@ export default function ResumePreview({
   tailoredResume,
   recruiterEmail,
   linkedinMessage,
+  typographyScale,
 }: ResumePreviewProps) {
+  const [copiedLinkedin, setCopiedLinkedin] = useState(false);
+  const wordCount = countWords(tailoredResume);
+
+  async function copyLinkedinMessage() {
+    if (!linkedinMessage) return;
+    await navigator.clipboard.writeText(linkedinMessage);
+    setCopiedLinkedin(true);
+    window.setTimeout(() => setCopiedLinkedin(false), 1500);
+  }
+
   return (
     <section className="space-y-4">
       <div>
@@ -43,11 +57,14 @@ export default function ResumePreview({
       </div>
 
       <div className="rounded-md border border-slate-200 bg-white p-4">
-        <h3 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-500">
-          Tailored Resume
-        </h3>
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500">
+            Tailored Resume
+          </h3>
+          <span className="text-xs font-medium text-slate-500">{wordCount} words</span>
+        </div>
         {tailoredResume ? (
-          <ResumeDocument text={tailoredResume} />
+          <ResumeDocument text={tailoredResume} typographyScale={typographyScale} />
         ) : (
           <p className="text-sm text-slate-500">Generated resume will appear here.</p>
         )}
@@ -57,14 +74,25 @@ export default function ResumePreview({
         <div className="grid gap-4 md:grid-cols-2">
           <div className="rounded-md border border-slate-200 bg-white p-4">
             <h3 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-500">
-              Recruiter Email
+              Email
             </h3>
             <pre className="whitespace-pre-wrap text-sm leading-6">{recruiterEmail}</pre>
           </div>
           <div className="rounded-md border border-slate-200 bg-white p-4">
-            <h3 className="mb-2 text-sm font-semibold uppercase tracking-wide text-slate-500">
-              LinkedIn Message
-            </h3>
+            <div className="mb-2 flex items-center justify-between gap-3">
+              <h3 className="text-sm font-semibold uppercase tracking-wide text-slate-500">
+                LinkedIn Message
+              </h3>
+              {linkedinMessage && (
+                <button
+                  className="rounded border border-slate-300 px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  onClick={copyLinkedinMessage}
+                  type="button"
+                >
+                  {copiedLinkedin ? "Copied" : "Copy"}
+                </button>
+              )}
+            </div>
             <pre className="whitespace-pre-wrap text-sm leading-6">{linkedinMessage}</pre>
           </div>
         </div>
@@ -73,7 +101,7 @@ export default function ResumePreview({
   );
 }
 
-function ResumeDocument({ text }: { text: string }) {
+function ResumeDocument({ text, typographyScale }: { text: string; typographyScale: number }) {
   const lines = text
     .split("\n")
     .map((line) => cleanMarkdownLine(line.trim()))
@@ -81,9 +109,19 @@ function ResumeDocument({ text }: { text: string }) {
     .filter(Boolean);
   let inSkills = false;
   let currentHeading = "";
+  const fontSize = 13 + typographyScale;
+  const lineHeight = 1.54 + typographyScale * 0.08;
+  const sectionMarginTop = 16 + typographyScale * 4;
+  const sectionMarginBottom = 8 + typographyScale * 1.5;
+  const paragraphMarginBottom = 4 + typographyScale * 0.8;
+  const bulletMarginBottom = 2 + typographyScale * 0.5;
+  const skillsMarginBottom = 8 + typographyScale;
 
   return (
-    <div className="rounded-sm border border-slate-100 bg-white px-5 py-6 text-[13px] leading-5 text-slate-900 shadow-sm">
+    <div
+      className="rounded-sm border border-slate-100 bg-white px-5 py-6 text-slate-900 shadow-sm"
+      style={{ fontSize: `${fontSize}px`, lineHeight }}
+    >
       {lines.map((line, index) => {
         const normalized = line.replace(/:$/, "").toUpperCase();
         const isHeading = SECTION_HEADINGS.has(normalized);
@@ -94,7 +132,11 @@ function ResumeDocument({ text }: { text: string }) {
             <h4
               key={`${line}-${index}`}
               className="mb-2 mt-4 border-b border-slate-300 pb-1 text-xs font-bold uppercase tracking-wide first:mt-0"
-              style={{ color: ACCENT_COLOR }}
+              style={{
+                color: ACCENT_COLOR,
+                marginBottom: `${sectionMarginBottom}px`,
+                marginTop: index === 0 ? 0 : `${sectionMarginTop}px`,
+              }}
             >
               {normalized}
             </h4>
@@ -105,7 +147,11 @@ function ResumeDocument({ text }: { text: string }) {
           const skills = splitSkills(line);
           if (skills.length) {
             return (
-              <div key={`${line}-${index}`} className="mb-2 flex flex-wrap gap-x-2.5 gap-y-1.5">
+              <div
+                key={`${line}-${index}`}
+                className="mb-2 flex flex-wrap gap-x-2.5 gap-y-1.5"
+                style={{ marginBottom: `${skillsMarginBottom}px` }}
+              >
                 {skills.map((skill) => (
                   <span
                     key={skill}
@@ -125,7 +171,11 @@ function ResumeDocument({ text }: { text: string }) {
 
         if (/^[-•*]\s+/.test(line)) {
           return (
-            <p key={`${line}-${index}`} className="ml-4 list-item text-slate-700">
+            <p
+              key={`${line}-${index}`}
+              className="ml-4 list-item text-slate-700"
+              style={{ marginBottom: `${bulletMarginBottom}px` }}
+            >
               {line.replace(/^[-•*]\s+/, "")}
             </p>
           );
@@ -133,7 +183,11 @@ function ResumeDocument({ text }: { text: string }) {
 
         if (index === 0) {
           return (
-            <p key={`${line}-${index}`} className="text-center text-xl font-bold text-slate-950">
+            <p
+              key={`${line}-${index}`}
+              className="text-center text-xl font-bold text-slate-950"
+              style={{ marginBottom: `${paragraphMarginBottom}px` }}
+            >
               {line}
             </p>
           );
@@ -142,7 +196,11 @@ function ResumeDocument({ text }: { text: string }) {
         const meta = splitMetaLine(line, currentHeading === "EDUCATION");
         if (meta) {
           return (
-            <p key={`${line}-${index}`} className="mb-1 flex items-baseline justify-between gap-4">
+            <p
+              key={`${line}-${index}`}
+              className="mb-1 flex items-baseline justify-between gap-4"
+              style={{ marginBottom: `${paragraphMarginBottom}px` }}
+            >
               <strong>{meta.left}</strong>
               <span className="shrink-0 text-right font-normal text-slate-600">{meta.right}</span>
             </p>
@@ -150,7 +208,11 @@ function ResumeDocument({ text }: { text: string }) {
         }
 
         return (
-          <p key={`${line}-${index}`} className="mb-1 font-normal text-slate-900">
+          <p
+            key={`${line}-${index}`}
+            className="mb-1 font-normal text-slate-900"
+            style={{ marginBottom: `${paragraphMarginBottom}px` }}
+          >
             {line}
           </p>
         );
@@ -246,4 +308,8 @@ function splitSkills(line: string): string[] {
     .split(",")
     .map((skill) => skill.trim())
     .filter(Boolean);
+}
+
+function countWords(text: string): number {
+  return text.trim().match(/[A-Za-z0-9]+(?:[-'][A-Za-z0-9]+)*/g)?.length ?? 0;
 }

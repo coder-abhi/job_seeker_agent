@@ -5,14 +5,21 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models import ResumeGeneration
 from app.schemas import (
+    EmailResponse,
     ExportPdfRequest,
     GenerateRequest,
     GenerateResponse,
+    LinkedinResponse,
     MessageRequest,
     MessageResponse,
     UploadResponse,
 )
-from app.services.ai import generate_messages, generate_tailored_resume
+from app.services.ai import (
+    generate_linkedin_message,
+    generate_messages,
+    generate_recruiter_email,
+    generate_tailored_resume,
+)
 from app.services.parser import parse_resume
 from app.services.pdf import build_resume_pdf
 
@@ -53,9 +60,25 @@ def generate_message(request: MessageRequest):
     return MessageResponse(**messages)
 
 
+@router.post("/generate-email", response_model=EmailResponse)
+def generate_email(request: MessageRequest):
+    email = generate_recruiter_email(request.tailored_resume, request.job_description)
+    return EmailResponse(recruiter_email=email)
+
+
+@router.post("/generate-linkedin", response_model=LinkedinResponse)
+def generate_linkedin(request: MessageRequest):
+    linkedin_message = generate_linkedin_message(request.tailored_resume, request.job_description)
+    return LinkedinResponse(linkedin_message=linkedin_message)
+
+
 @router.post("/export-pdf")
 def export_pdf(request: ExportPdfRequest):
-    pdf_bytes = build_resume_pdf(request.tailored_resume, request.accent_color)
+    pdf_bytes = build_resume_pdf(
+        request.tailored_resume,
+        request.accent_color,
+        request.typography_scale,
+    )
     return Response(
         content=pdf_bytes,
         media_type="application/pdf",

@@ -6,7 +6,8 @@ import ResumePreview from "@/components/ResumePreview";
 import Upload from "@/components/Upload";
 import {
   exportPdf,
-  generateMessages,
+  generateEmail,
+  generateLinkedin,
   generateResume,
   uploadResume,
 } from "@/lib/api";
@@ -17,6 +18,7 @@ export default function Home() {
   const [tailoredResume, setTailoredResume] = useState("");
   const [recruiterEmail, setRecruiterEmail] = useState("");
   const [linkedinMessage, setLinkedinMessage] = useState("");
+  const [typographyScale, setTypographyScale] = useState(0);
   const [loading, setLoading] = useState("");
   const [error, setError] = useState("");
 
@@ -48,13 +50,25 @@ export default function Home() {
     }
   }
 
-  async function handleMessages() {
+  async function handleLinkedin() {
     setError("");
-    setLoading("Generating messages...");
+    setLoading("Generating LinkedIn message...");
     try {
-      const result = await generateMessages(tailoredResume, jobDescription);
-      setRecruiterEmail(result.recruiter_email);
+      const result = await generateLinkedin(tailoredResume, jobDescription);
       setLinkedinMessage(result.linkedin_message);
+    } catch (err) {
+      setError(getErrorMessage(err));
+    } finally {
+      setLoading("");
+    }
+  }
+
+  async function handleEmail() {
+    setError("");
+    setLoading("Generating email...");
+    try {
+      const result = await generateEmail(tailoredResume, jobDescription);
+      setRecruiterEmail(result.recruiter_email);
     } catch (err) {
       setError(getErrorMessage(err));
     } finally {
@@ -66,7 +80,7 @@ export default function Home() {
     setError("");
     setLoading("Exporting PDF...");
     try {
-      const blob = await exportPdf(tailoredResume);
+      const blob = await exportPdf(tailoredResume, "#b91c1c", typographyScale);
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
@@ -89,7 +103,7 @@ export default function Home() {
         <h1 className="text-3xl font-bold tracking-tight">AI Resume Tailor</h1>
         <p className="mt-2 max-w-2xl text-slate-600">
           Upload a resume, paste a job description, and generate a truthful tailored resume,
-          recruiter email, LinkedIn message, and ATS-friendly PDF.
+          email, LinkedIn message, and ATS-friendly PDF.
         </p>
       </header>
 
@@ -114,9 +128,16 @@ export default function Home() {
         <button
           className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:text-slate-400"
           disabled={!hasResume || Boolean(loading)}
-          onClick={handleMessages}
+          onClick={handleLinkedin}
         >
-          Generate Messages
+          Generate LinkedIn
+        </button>
+        <button
+          className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:text-slate-400"
+          disabled={!hasResume || Boolean(loading)}
+          onClick={handleEmail}
+        >
+          Generate Email
         </button>
         <button
           className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:text-slate-400"
@@ -125,6 +146,29 @@ export default function Home() {
         >
           Download PDF
         </button>
+        <div className="flex items-center gap-1 rounded-md border border-slate-300 bg-white p-1">
+          <button
+            className="h-8 w-8 rounded text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:text-slate-300"
+            disabled={!hasResume || Boolean(loading) || typographyScale <= -2}
+            onClick={() => setTypographyScale((value) => Math.max(-2, value - 1))}
+            title="Decrease resume font size and line spacing"
+            type="button"
+          >
+            A-
+          </button>
+          <span className="min-w-12 text-center text-xs font-medium text-slate-600">
+            {typographyScale > 0 ? `+${typographyScale}` : typographyScale}
+          </span>
+          <button
+            className="h-8 w-8 rounded text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:text-slate-300"
+            disabled={!hasResume || Boolean(loading) || typographyScale >= 3}
+            onClick={() => setTypographyScale((value) => Math.min(3, value + 1))}
+            title="Increase resume font size and line spacing"
+            type="button"
+          >
+            A+
+          </button>
+        </div>
       </div>
 
       {loading && <p className="mt-4 text-sm font-medium text-slate-700">{loading}</p>}
@@ -135,6 +179,7 @@ export default function Home() {
           tailoredResume={tailoredResume}
           recruiterEmail={recruiterEmail}
           linkedinMessage={linkedinMessage}
+          typographyScale={typographyScale}
         />
       </div>
     </main>
