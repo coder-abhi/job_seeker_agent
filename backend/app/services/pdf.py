@@ -78,12 +78,12 @@ SECTION_HEADINGS = {
     "AWARDS",
 }
 
+DATE_VALUE_PATTERN = (
+    r"(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\.?\s+\d{4}"
+    r"|(?:19|20)\d{2}|Present|Current|Ongoing"
+)
 DATE_PATTERN = re.compile(
-    r"((?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\.?\s+\d{4}"
-    r"|(?:19|20)\d{2}|Present|Current|Ongoing)"
-    r"(?:\s*(?:-|–|—|to)\s*"
-    r"((?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\.?\s+\d{4}"
-    r"|(?:19|20)\d{2}|Present|Current|Ongoing))?$",
+    rf"(?:{DATE_VALUE_PATTERN})(?:\s*(?:-|–|—|to)\s*(?:{DATE_VALUE_PATTERN}))?\s*$",
     re.IGNORECASE,
 )
 EMAIL_PATTERN = re.compile(r"[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}")
@@ -200,22 +200,31 @@ def contact_to_html(line: str) -> str:
     return f"<p class=\"contact\">{' '.join(contact_items)}</p>"
 
 
-def split_meta_line(line: str, in_education: bool) -> tuple[str, str] | None:
-    pieces = [piece.strip() for piece in re.split(r"\s+\|\s+|\s+•\s+", line) if piece.strip()]
-    if len(pieces) >= 2:
-        left = pieces[0]
-        right = " | ".join(pieces[1:]) if in_education else pieces[-1]
-        if in_education or DATE_PATTERN.search(right):
+def clean_meta_left(value: str) -> str:
+    return value.rstrip(" -–—|•,").strip()
+
+
+def split_meta_line(line: str) -> tuple[str, str] | None:
+    match = DATE_PATTERN.search(line)
+    if match:
+        right = match.group(0).strip()
+        left = clean_meta_left(line[: match.start()])
+        if left:
             return left, right
 
-    match = DATE_PATTERN.search(line)
-    if not match:
-        return None
+    pieces = [piece.strip() for piece in re.split(r"\s+\|\s+|\s+•\s+", line) if piece.strip()]
+    if len(pieces) >= 2:
+        for date_piece_index in range(len(pieces) - 1, -1, -1):
+            date_match = DATE_PATTERN.search(pieces[date_piece_index])
+            if not date_match:
+                continue
 
-    right = match.group(0).strip()
-    left = line[: match.start()].strip(" -–—|•")
-    if left:
-        return left, right
+            left_pieces = pieces.copy()
+            left_pieces[date_piece_index] = clean_meta_left(pieces[date_piece_index][: date_match.start()])
+            left = clean_meta_left(" | ".join(piece for piece in left_pieces if piece))
+            if left:
+                return left, date_match.group(0).strip()
+
     return None
 
 
@@ -250,7 +259,7 @@ def resume_to_html(
     parts = []
     in_list = False
     in_skills = False
-    current_heading = ""
+    in_skills_block = False
 
     def close_list() -> None:
         nonlocal in_list
@@ -258,31 +267,43 @@ def resume_to_html(
             parts.append("</ul>")
             in_list = False
 
+    def close_skills() -> None:
+        nonlocal in_skills_block
+        if in_skills_block:
+            parts.append("</div>")
+            in_skills_block = False
+
     for block in tailored_resume.split("\n"):
         raw_line = block.strip()
         if DIVIDER_PATTERN.match(raw_line):
             close_list()
+            close_skills()
             continue
 
         line = clean_markdown_line(raw_line)
         if not line:
             close_list()
+            close_skills()
             continue
 
         if is_heading(line):
             close_list()
-            current_heading = line.strip().rstrip(":").upper()
+            close_skills()
             in_skills = is_skills_heading(line)
-            parts.append(f"<h2>{escape(current_heading)}</h2>")
+            parts.append(f"<h2>{escape(line.strip().rstrip(':').upper())}</h2>")
             continue
 
         if in_skills:
             skills = split_skills(line)
             if skills:
-                skill_html = "".join(f"<span>{escape(skill)}</span>" for skill in skills)
-                parts.append(f"<div class=\"skills\">{skill_html}</div>")
+                if not in_skills_block:
+                    parts.append("<div class=\"skills\">")
+                    in_skills_block = True
+                parts.extend(f"<span>{escape(skill)}</span>" for skill in skills)
                 continue
+            close_skills()
 
+        close_skills()
         if len(parts) <= 2 and is_contact_line(line):
             close_list()
             parts.append(contact_to_html(line))
@@ -299,7 +320,7 @@ def resume_to_html(
                 parts.append(f"<p class=\"headline\">{escape(line)}</p>")
                 continue
 
-            meta = split_meta_line(line, current_heading == "EDUCATION")
+            meta = split_meta_line(line)
             if meta:
                 left, right = meta
                 parts.append(
@@ -313,6 +334,7 @@ def resume_to_html(
             parts.append(f"<p class=\"body-line\">{escape(line)}</p>")
 
     close_list()
+    close_skills()
 
     body = "\n".join(parts)
     return f"""
@@ -367,9 +389,9 @@ def resume_to_html(
       .meta-row {{
         align-items: baseline;
         color: #111827;
-        display: flex;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
         gap: 12px;
-        justify-content: space-between;
         margin: {preset["meta_margin_top"]}px 0 {preset["meta_margin_bottom"]}px;
         width: 100%;
       }}
@@ -381,6 +403,7 @@ def resume_to_html(
         flex: 0 0 auto;
         font-weight: 400;
         text-align: right;
+        white-space: nowrap;
       }}
       .body-line {{
         color: #1f2937;
